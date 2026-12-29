@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vodern_db</title>
+<style>
+body{font:15px system-ui,sans-serif;margin:0 auto;max-width:860px;padding:16px;color:#1b1b1b;background:#fff}
+input,button,textarea{font:inherit;padding:8px;border:1px solid #999;border-radius:3px;background:#fff;color:inherit}
+button{background:#1b1b1b;color:#fff;border-color:#1b1b1b;cursor:pointer}
+textarea{width:100%;box-sizing:border-box;min-height:80px;font-family:monospace}
+pre{background:#f4f4f4;padding:10px;overflow:auto;border-radius:3px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#msg{color:#a00000}
+</style>
+</head>
+<body>
+<h1>Vodern_db</h1>
+<div class="row"><input id="key" type="password" placeholder="API key" autocomplete="off"><button id="connect">Connect</button><button id="backup">Back up now</button></div>
+<p id="msg"></p>
+<h2>Collections</h2>
+<div id="list" class="row"></div>
+<h2>Documents</h2>
+<div class="row"><input id="coll" placeholder="collection name"><button id="show">Show first 50</button></div>
+<textarea id="doc" placeholder='{"name": "Shubh"}'></textarea>
+<div class="row"><button id="add">Add document</button></div>
+<pre id="out"></pre>
+<script>
+const $ = id => document.getElementById(id);
+async function api(path, options = {}) {
+  options.headers = { Authorization: "Bearer " + $("key").value };
+  const res = await fetch(path, options);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  return body;
+}
+function run(job) {
+  return async () => {
+    $("msg").textContent = "";
+    try { await job(); } catch (e) { $("msg").textContent = e.message; }
+  };
+}
+async function refresh() {
+  const counts = await api("/api/collections");
+  $("list").replaceChildren(...Object.entries(counts).map(([name, n]) => {
+    const b = document.createElement("button");
+    b.textContent = name + " (" + n + ")";
+    b.onclick = run(async () => { $("coll").value = name; await show(); });
+    return b;
+  }));
+}
+async function show() {
+  const docs = await api("/api/data/" + encodeURIComponent($("coll").value) + "?limit=50");
+  $("out").textContent = JSON.stringify(docs, null, 2);
+}
+$("connect").onclick = run(refresh);
+$("show").onclick = run(show);
+$("add").onclick = run(async () => {
+  await api("/api/data/" + encodeURIComponent($("coll").value), { method: "POST", body: $("doc").value });
+  await refresh();
+  await show();
+});
+$("backup").onclick = run(async () => {
+  const r = await api("/api/backup", { method: "POST" });
+  $("msg").textContent = "Saved backup " + r.backup;
+});
+</script>
+</body>
+</html>
